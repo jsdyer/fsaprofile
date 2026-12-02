@@ -1,27 +1,61 @@
-name: Browser tool · Check and publish
+name: FSA Profile · Collect, check and publish
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '37 15 8 * *'
   workflow_dispatch:
+    inputs:
+      refresh:
+        description: Refresh CRA CCB Table 5 editions
+        type: boolean
+        default: false
+concurrency:
+  group: fsaprofile-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: write
     outputs:
       publish: ${{ steps.identity.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: false
+          persist-credentials: true
+          fetch-depth: 2
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - name: Select a source check
+        id: check_source
+        if: github.ref == 'refs/heads/main'
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.refresh }}
+        run: |
+          refresh=false
+          if [[ "$EVENT" == schedule || "$REQUESTED" == true ]]; then
+            refresh=true
+          elif [[ "$EVENT" == push ]] && ! git diff --quiet HEAD^ HEAD -- scripts/collect.py config/sources.json; then
+            refresh=true
+          fi
+          echo "refresh=$refresh" >> "$GITHUB_OUTPUT"
+      - name: Install PDF notes reader for collection
+        if: steps.check_source.outputs.refresh == 'true'
+        run: command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Refresh CRA CCB Table 5 editions
+        id: capture
+        if: steps.check_source.outputs.refresh == 'true'
+        run: python3 scripts/collect.py
       - name: Test the application
         run: node --test tests/*.test.mjs
       - name: Test the builder
@@ -46,6 +80,16 @@ jobs:
           python3 -m playwright install --with-deps chromium
       - name: Check application in a browser
         run: python3 tests/browser_smoke.py
+      - name: Retain validated snapshot
+        if: github.ref == 'refs/heads/main' && steps.capture.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add snapshots/ccb.json.gz
+          if ! git diff --cached --quiet; then
+            git commit -m "data: retain validated CRA CCB editions"
+            git push origin HEAD:main
+          fi
       - name: Save browser screenshots
         if: always()
         uses: actions/upload-artifact@v7

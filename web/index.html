@@ -1,40 +1,18 @@
 <!doctype html>
-<html lang="en-CA">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="{{DESCRIPTION}}">
-  <title>{{TITLE}} · CoolCode</title>
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs"></script>
-  {{VISIT_COUNTER}}
-</head>
-<body data-tool-id="{{TOOL_ID}}">
-  <a class="skip" href="#main">Skip to content</a>
-  <header><a href="https://coolcode.ca/">← CoolCode.ca</a><a href="{{SOURCE_URL}}">Source &amp; instructions ↗</a></header>
-  <main id="main">
-    <h1>{{TITLE}}</h1>
-    <p class="intro">{{DESCRIPTION}}</p>
-    {{COMMITMENTS}}
-    <section aria-labelledby="example-title">
-      <h2 id="example-title">Remove duplicate lines</h2>
-      <p>Edit the city names or paste your own list, one item per line. The first copy of each line keeps its place.</p>
-      <p id="status" role="status" aria-live="polite">3 unique lines. 1 duplicate removed.</p>
-      <div class="panels">
-        <div><label for="input">Original lines</label><textarea id="input" rows="5" maxlength="100000" spellcheck="false" placeholder="Paste one item per line">Halifax
-Langley
-Halifax
-Vancouver</textarea></div>
-        <div><label for="output">Cleaned lines</label><textarea id="output" rows="5" readonly spellcheck="false">Halifax
-Langley
-Vancouver</textarea></div>
-      </div>
-      <div class="actions"><button id="sample" type="button">Restore example</button><button id="clear" type="button">Clear</button><button id="copy" type="button" hidden>Copy result</button></div>
-      <noscript><p>This tool needs JavaScript to process your text. The source is available above.</p></noscript>
-    </section>
-    <!-- common-use-links -->
-    <aside aria-label="Privacy"><strong>Stays on your device.</strong> The browser processes your text in this tab. Reloading clears it.</aside>
-  </main>
-  <footer>Part of <a href="https://coolcode.ca/">the CoolCode collection</a>. {{ISSUE_LINK}}</footer>
-</body>
-</html>
+<html lang="en-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canada Child Benefit by postal prefix · CoolCode</title><meta name="description" content="{{DESCRIPTION}}"><link rel="stylesheet" href="{{ASSET_PREFIX}}style.css"><script type="module" src="{{ASSET_PREFIX}}app.mjs"></script>{{VISIT_COUNTER}}</head>
+<body data-tool-id="{{TOOL_ID}}"><a href="#compare" class="skip">Skip to comparison</a>
+<header class="mast"><nav class="wrap"><a href="https://coolcode.ca/">CoolCode.ca</a><a href="{{SOURCE_URL}}">Source code</a></nav>
+<div class="wrap heading"><p class="brand">{{TITLE}}</p><h1>Canada Child Benefit by postal prefix</h1><p>Compare the number of people who received the benefit and the net payments issued in two forward sortation areas.</p>{{COMMITMENTS}}</div></header>
+<main class="wrap" id="compare"><section class="controls" aria-labelledby="choose"><h2 id="choose">Compare two prefixes</h2>
+<p>Enter the first three characters of each Canadian postal code.</p>
+<form id="form"><div class="input-grid"><label>First prefix<input name="first" id="first" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters" list="prefixes" required></label>
+<label>Second prefix<input name="second" id="second" maxlength="3" autocomplete="off" spellcheck="false" autocapitalize="characters" list="prefixes" required></label>
+<label>Benefit year<select id="edition" name="year"></select></label><label>Recipients<select id="group" name="group"></select></label><button type="submit" id="submit" disabled>Compare</button></div>
+<datalist id="prefixes"></datalist></form><p id="status" role="status">Loading the published CRA tables…</p><noscript>The interactive comparison needs JavaScript. The worked comparison below includes the published figures.</noscript></section>
+<section id="results" hidden aria-labelledby="comparison-heading"><h2 id="comparison-heading" tabindex="-1"></h2><p id="period"></p><div class="cards" id="cards"></div><p id="difference"></p>
+<h3>Reading the amounts</h3><p>CRA counts a person who received at least one payment during the July–June benefit year. Eligible parents sharing custody can each count. Net payments include adjustments. Payment figures are group totals in Canadian dollars.</p>
+<p>Counts are rounded to tens. The table reports amounts in thousands of dollars. CRA marks confidential cells and genuine zeroes with the same zero code, displayed here as <strong>Suppressed</strong>. Group figures can differ from their published total after rounding or confidentiality edits.</p>
+<p id="source-links"></p><p><a id="share">Link to this comparison</a></p></section>
+<section class="guide"><h2>Read a worked comparison</h2><!-- common-use-links --><p>See the source units, both reference tax years and what an unavailable cell means.</p></section>
+</main><footer class="wrap">{{ISSUE_LINK}} · <a href="https://coolcode.ca/">All CoolCode tools</a></footer></body></html>

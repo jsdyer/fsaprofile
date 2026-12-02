@@ -1,16 +1,15 @@
-"""Exercise the built starter at a project subpath in Chromium."""
+"""Check a real comparison, both periods, suppressed and multi-province rows on mobile."""
+
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import shutil
 import tempfile
-import sys
-import threading
-from playwright.sync_api import sync_playwright
+from threading import Thread
+from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-from build import build
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -18,56 +17,74 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check(browser, base, screenshots=None):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, ignore_https_errors=True)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base + "/fsaprofile/?first=B2Y&second=V3A&year=2024&group=0")
+    data = page.request.get(base + "/fsaprofile/data/ccb.json").json()
+    by_year = {item["reference_tax_year"]: item["rows"] for item in data["editions"]}
+
+    def payments(year, code):
+        dollars = next(row[3] for row in by_year[year] if row[0] == code)
+        return "Suppressed" if dollars is None else f"${dollars * 1000:,}"
+
+    for code in ("B2Y", "V3A"):
+        expect(page.locator("#cards")).to_contain_text(payments(2024, code))
+    expect(page.locator("#difference")).to_contain_text("Net payments")
+    assert page.locator("#first").bounding_box()["y"] < 844
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if screenshots:
+        page.screenshot(path=str(screenshots / "mobile.png"), full_page=True)
+    page.locator("#edition").select_option("2023")
+    expect(page.locator("#cards")).to_contain_text(payments(2023, "B2Y"))
+    page.locator("#first").fill("r8a")
+    page.get_by_role("button", name="Compare", exact=True).click()
+    for row in by_year[2023]:
+        if row[0] == "R8A":
+            expect(page.locator("#cards article").first).to_contain_text(row[1])
+    suppressed = next(row[0] for row in by_year[2023] if row[4] is None)
+    page.locator("#second").fill(suppressed)
+    page.locator("#group").select_option("1")
+    expect(page.locator("#cards article").last).to_contain_text("Suppressed")
+    page.reload()
+    expect(page.locator("#first")).to_have_value("R8A")
+    expect(page.locator("#group")).to_have_value("1")
+    page.locator("#first").fill("A9Z")
+    page.locator("#submit").click()
+    expect(page.locator("#cards article").first).to_contain_text("No row for this prefix")
+    page.locator("#first").fill("A1!")
+    page.locator("#submit").click()
+    expect(page.locator("#results")).to_be_hidden()
+    page.get_by_role("link", name="Child Benefit in B2Y and V3A").click()
+    expect(page.locator("table")).to_contain_text(payments(2023, "V3A"))
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="Open these figures in the comparison").first.click()
+    expect(page.locator("#results")).to_be_visible()
+    if screenshots:
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.screenshot(path=str(screenshots / "desktop.png"), full_page=True)
+    assert not errors, errors
+    page.close()
+
+
 def main():
     screenshots = ROOT / "browser-checks"
     screenshots.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory() as temporary:
-        shutil.copytree(ROOT / "dist", Path(temporary) / "example-tool")
-        example = Path(temporary) / "preset-fixture"
-        example.mkdir()
-        shutil.copytree(ROOT / "web", example / "web")
-        shutil.copytree(ROOT / "examples/common-pages", example / "common-pages")
-        for name in ("tool.json", "README.md"):
-            shutil.copyfile(ROOT / name, example / name)
-        build(example)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=temporary))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copytree(ROOT / "dist", Path(tmp) / "fsaprofile")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=tmp))
+        Thread(target=server.serve_forever, daemon=True).start()
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch()
-                page = browser.new_page(viewport={"width": 1280, "height": 1000})
-                errors = []
-                page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(f"http://127.0.0.1:{server.server_port}/example-tool/")
-                assert page.locator("#input").input_value() == "Halifax\nLangley\nHalifax\nVancouver"
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                assert "1 duplicate removed" in page.locator("#status").inner_text()
-                page.locator("#input").fill('<img src=x onerror="alert(1)">\n<img src=x onerror="alert(1)">')
-                assert page.locator("#output").input_value() == '<img src=x onerror="alert(1)">'
-                assert page.locator("img").count() == 0
-                page.locator("#clear").click()
-                assert page.locator("#output").input_value() == ""
-                assert "Paste one item per line" in page.locator("#status").inner_text()
-                page.locator("#sample").click()
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                page.screenshot(path=str(screenshots / "desktop.png"), full_page=True)
-                page.set_viewport_size({"width": 390, "height": 844})
-                page.goto(f"http://127.0.0.1:{server.server_port}/example-tool/")
-                assert page.locator("#input").bounding_box()["y"] < 844
-                assert page.locator("#output").input_value() == "Halifax\nLangley\nVancouver"
-                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-                page.screenshot(path=str(screenshots / "mobile.png"), full_page=True)
-                page.goto(f"http://127.0.0.1:{server.server_port}/preset-fixture/dist/remove-duplicate-cities/")
-                assert page.locator("#output").input_value() == "Vancouver\nHalifax\nCharlottetown"
-                page.locator("#input").fill("Surrey\nSurrey\nOttawa")
-                assert page.locator("#output").input_value() == "Surrey\nOttawa"
-                page.get_by_role("button", name="Restore example").click()
-                assert page.locator("#output").input_value() == "Vancouver\nHalifax\nCharlottetown"
-                assert not errors, errors
-                browser.close()
-            print("Browser checks passed: project subpath, sample, clear, safe text and mobile layout")
+                b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+                check(b, f"http://127.0.0.1:{server.server_port}", screenshots)
+                b.close()
         finally:
             server.shutdown()
+    print(
+        "Verified two periods, missing and suppressed values, shared links, published rows and mobile layout."
+    )
 
 
 if __name__ == "__main__":

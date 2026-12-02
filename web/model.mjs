@@ -1,7 +1,35 @@
-// Keep transformations separate from the DOM so they can be tested directly.
-export function cleanLines(text) {
-  if (typeof text !== 'string') throw new TypeError('Expected text');
-  const lines = text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean);
-  const unique = [...new Set(lines)];
-  return { text: unique.join('\n'), count: unique.length, removed: lines.length - unique.length };
+export const amount = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+  maximumFractionDigits: 0,
+});
+export const number = new Intl.NumberFormat("en-CA");
+export function prefix(text) {
+  const value = String(text ?? "")
+    .trim()
+    .toUpperCase();
+  return /^[ABCEGHJKLMNPRSTVXY]\d[ABCEGHJKLMNPRSTVWXYZ]$/.test(value)
+    ? value
+    : null;
+}
+export function records(edition, code, groupIndex) {
+  return edition.rows
+    .filter((row) => row[0] === code)
+    .map((row) => ({
+      province: row[1],
+      recipients: row[2 + groupIndex * 2],
+      thousands: row[3 + groupIndex * 2],
+    }));
+}
+export function display(value, money = false) {
+  if (value == null) return "Suppressed";
+  return money ? amount.format(value * 1000) : number.format(value);
+}
+export function difference(left, right) {
+  if (left.length !== 1 || right.length !== 1) return null;
+  const gap = (key) =>
+    left[0][key] == null || right[0][key] == null
+      ? null
+      : right[0][key] - left[0][key];
+  return { recipients: gap("recipients"), thousands: gap("thousands") };
 }

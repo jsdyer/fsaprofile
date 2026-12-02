@@ -1,16 +1,31 @@
 {
-  "id": "coolcode-tool-template",
-  "title": "CoolCode Tool Starter",
-  "description": "A browser-only example that trims lines and removes exact duplicates.",
-  "category": "security",
-  "tags": ["text", "lines", "duplicates"],
-  "icon": "scan-search",
-  "url": "/coolcode-tool-template/",
-  "source": "https://github.com/jsdyer/coolcode-tool-template",
+  "id": "fsaprofile",
+  "title": "FSA Profile",
+  "description": "Compare Canada Child Benefit recipients and net payments for two Canadian postal prefixes by benefit year and number of dependent children.",
+  "category": "money",
+  "tags": [
+    "Canada Child Benefit",
+    "CRA",
+    "FSA",
+    "postal code",
+    "family benefits",
+    "B2Y",
+    "V3A"
+  ],
+  "icon": "wallet",
+  "url": "/fsaprofile/",
+  "source": "https://github.com/jsdyer/fsaprofile",
   "hosting": "project",
   "access": "browser",
   "data_info": {
-    "mode": "local",
-    "detail": "The browser reads the text you paste and compares its lines."
-  }
+    "mode": "snapshot",
+    "detail": "CRA Table 5 reports recipients and net Canada Child Benefit payments by postal prefix and dependent-child group for each benefit year.",
+    "cadence": "Monthly"
+  },
+  "use_cases": [
+    {
+      "path": "b2y-v3a-child-benefit/",
+      "title": "Compare Canada Child Benefit in B2Y and V3A"
+    }
+  ]
 }

@@ -9,6 +9,8 @@ import tempfile
 from urllib.parse import urlsplit
 
 from search_metadata import add_search_metadata
+from collect import load
+from evidence import worked, write_data
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -17,7 +19,7 @@ SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 def metadata(root=ROOT):
     tool = json.loads((root / "tool.json").read_text(encoding="utf-8"))
     required = {"id", "title", "description", "category", "tags", "icon", "url", "source", "hosting", "access", "data_info"}
-    if not isinstance(tool, dict) or set(tool) != required:
+    if not isinstance(tool, dict) or not required <= set(tool) <= required | {"use_cases"}:
         raise ValueError("tool.json has missing or unknown fields")
     for key in required - {"tags", "data_info"}:
         if not isinstance(tool[key], str) or not tool[key].strip():
@@ -94,6 +96,7 @@ def render_page(page, tool, asset_prefix):
 
 def build(root=ROOT):
     tool = metadata(root)
+    snapshot = load(root)
     output = root / "dist"
     if output.is_symlink():
         raise ValueError("dist must not be a symlink")
@@ -122,8 +125,12 @@ def build(root=ROOT):
                 raise ValueError("Common-use HTML must not be a symlink")
             preset = dict(tool, title=entry["title"], description=entry["description"],
                           url=f'{tool["url"]}{entry["slug"]}/')
-            body = render_page(definition.read_text(encoding="utf-8"), preset, "../")
+            template = definition.read_text(encoding="utf-8")
+            if "<!-- ccb worked table -->" in template:
+                template = template.replace("<!-- ccb worked table -->", worked(snapshot))
+            body = render_page(template, preset, "../")
             (directory / "index.html").write_text(body, encoding="utf-8")
+        write_data(stage, snapshot, tool, common)
         (stage / ".nojekyll").touch()
         if output.exists():
             shutil.rmtree(output)
