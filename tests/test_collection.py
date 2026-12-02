@@ -65,5 +65,5 @@ class CRACollection(unittest.TestCase):
         adjusted = copy.deepcopy(snapshot)
         latest = next(e for e in adjusted["editions"] if e["reference_tax_year"] == 2024)
         next(r for r in latest["rows"] if r[0] == "B2Y")[3] = None
-        self.assertIn("Suppressed", evidence.worked(adjusted))
+        self.assertIn("Zero or suppressed", evidence.worked(adjusted))
         self.assertNotIn("For B2Y in 2025–2026, the source gives", evidence.worked(adjusted))

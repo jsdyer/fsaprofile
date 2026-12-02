@@ -7,7 +7,7 @@ from xml.etree import ElementTree as XML
 
 def format_value(value, amount=False):
     if value is None:
-        return "Suppressed"
+        return "Zero or suppressed"
     return f"${value * 1000:,}" if amount else f"{value:,}"
 
 

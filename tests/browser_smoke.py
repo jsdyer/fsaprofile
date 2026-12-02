@@ -27,7 +27,7 @@ def check(browser, base, screenshots=None):
 
     def payments(year, code):
         dollars = next(row[3] for row in by_year[year] if row[0] == code)
-        return "Suppressed" if dollars is None else f"${dollars * 1000:,}"
+        return "Zero or suppressed" if dollars is None else f"${dollars * 1000:,}"
 
     for code in ("B2Y", "V3A"):
         expect(page.locator("#cards")).to_contain_text(payments(2024, code))
@@ -46,7 +46,7 @@ def check(browser, base, screenshots=None):
     suppressed = next(row[0] for row in by_year[2023] if row[4] is None)
     page.locator("#second").fill(suppressed)
     page.locator("#group").select_option("1")
-    expect(page.locator("#cards article").last).to_contain_text("Suppressed")
+    expect(page.locator("#cards article").last).to_contain_text("Zero or suppressed")
     page.reload()
     expect(page.locator("#first")).to_have_value("R8A")
     expect(page.locator("#group")).to_have_value("1")

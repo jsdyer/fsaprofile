@@ -19,7 +19,7 @@ test("accepts valid Canadian prefixes and preserves missing and repeated provinc
 });
 test("money is converted from thousands, suppression and geography survive comparisons", () => {
   assert.equal(display(10353, true), "$10,353,000");
-  assert.equal(display(null), "Suppressed");
+  assert.equal(display(null), "Zero or suppressed");
   assert.equal(display(0), "0");
   const row = (code) => records(edition, code, 0);
   assert.equal(difference(row("R8A"), row("V3A")), null);

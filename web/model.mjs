@@ -22,7 +22,7 @@ export function records(edition, code, groupIndex) {
     }));
 }
 export function display(value, money = false) {
-  if (value == null) return "Suppressed";
+  if (value == null) return "Zero or suppressed";
   return money ? amount.format(value * 1000) : number.format(value);
 }
 export function difference(left, right) {
