@@ -53,7 +53,9 @@ class CRACollection(unittest.TestCase):
             for name in ["config", "snapshots"]:
                 shutil.copytree(ROOT / name, root / name)
             original = (root / collect.SNAPSHOT).read_bytes()
-            with patch.object(collect, "fetch", return_value=b'<a href="2024">2025-2026 (2024 tax year)</a>'):
+            with patch.object(
+                collect.portal, "catalogue", side_effect=OSError("mirror offline")
+            ), patch.object(collect, "fetch", return_value=b'<a href="2024">2025-2026 (2024 tax year)</a>'):
                 with self.assertRaisesRegex(ValueError, "one national"):
                     collect.collect(root)
             self.assertEqual((root / collect.SNAPSHOT).read_bytes(), original)
@@ -67,3 +69,18 @@ class CRACollection(unittest.TestCase):
         next(r for r in latest["rows"] if r[0] == "B2Y")[3] = None
         self.assertIn("Zero or suppressed", evidence.worked(adjusted))
         self.assertNotIn("For B2Y in 2025–2026, the source gives", evidence.worked(adjusted))
+
+    def test_mirror_requires_declared_total_and_uses_source_column_order(self):
+        fields = [{"id": "_id"}, {"id": "FSA"}, {"id": "Number"}]
+        row = {"_id": 1, "Number": 10, "FSA": "B2Y"}
+        with patch.object(
+            collect.portal, "response", side_effect=[{"fields": fields, "records": [row], "total": 1}]
+        ):
+            self.assertEqual(
+                collect.portal.mirrored_csv(None, "id").decode().splitlines(), ["FSA,Number", "B2Y,10"]
+            )
+        with patch.object(
+            collect.portal, "response", side_effect=[{"fields": fields, "records": [], "total": 1}]
+        ):
+            with self.assertRaisesRegex(ValueError, "declared row count"):
+                collect.portal.mirrored_csv(None, "id")

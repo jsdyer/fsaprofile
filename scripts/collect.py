@@ -3,7 +3,7 @@
 import csv
 from datetime import datetime, timezone
 import gzip
-from hashlib import sha256
+from hashlib import sha256, md5
 from html.parser import HTMLParser
 import io
 import json
@@ -12,6 +12,9 @@ import re
 import subprocess
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
+from urllib.error import URLError
+from time import sleep
+import portal
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = "snapshots/ccb.json.gz"
@@ -55,14 +58,22 @@ class Links(HTMLParser):
 
 
 def fetch(url):
-    if urlsplit(url).scheme != "https" or urlsplit(url).netloc != "www.canada.ca":
-        raise ValueError("Expected an official Canada.ca source")
-    with urlopen(
-        Request(url, headers={"User-Agent": "CoolCode FSA Profile source check"}), timeout=60
-    ) as response:
-        if urlsplit(response.url).netloc != "www.canada.ca":
-            raise ValueError("Unexpected redirect")
-        return response.read()
+    host = urlsplit(url).netloc
+    if urlsplit(url).scheme != "https" or host not in ("www.canada.ca", "open.canada.ca"):
+        raise ValueError("Expected an official Government of Canada source")
+    for attempt in range(3):
+        try:
+            with urlopen(
+                Request(url, headers={"User-Agent": "CoolCode FSA Profile (coolcode.ca/fsaprofile/)"}),
+                timeout=18 + 5 * attempt,
+            ) as response:
+                if urlsplit(response.url).netloc not in (host, "registry.open.canada.ca"):
+                    raise ValueError("Unexpected source redirect")
+                return response.read()
+        except (OSError, URLError):
+            if attempt == 2:
+                raise
+            sleep(2**attempt)
 
 
 def editions(index, source, minimum):
@@ -144,41 +155,62 @@ def verify_notes(pdf):
 def collect(root=ROOT):
     config = json.loads((root / "config/sources.json").read_text())
     index = config["edition_index"]
-    current = editions(index, fetch(index).decode(), config["first_reference_tax_year"])
+    minimum = config["first_reference_tax_year"]
+    try:
+        current = portal.catalogue(fetch, index, minimum)
+    except (OSError, URLError):
+        current = editions(index, fetch(index).decode(), minimum)
     path = root / SNAPSHOT
     previous = load(root)["editions"] if path.exists() else []
     datasets = {e["reference_tax_year"]: e for e in previous}
     if datasets and max(current) < max(datasets):
-        raise ValueError("CRA index lacks the last retained edition")
+        raise ValueError("Source index lacks the last retained edition")
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     for year, item in sorted(current.items()):
-        links = Links(fetch(item["source"]).decode()).found
-        for extension in ("csv", "pdf"):
-            matches = {
-                urljoin(item["source"], href)
-                for href, label in links
-                if re.match(r"Table 5\s*:", label, re.I)
-                and "forward sortation area" in label.lower()
-                and urlsplit(href).path.lower().endswith("." + extension)
+        previous = datasets.get(year, {})
+        if "csv" not in item:
+            links = Links(fetch(item["source"]).decode()).found
+            for extension in ("csv", "pdf"):
+                matches = {
+                    urljoin(item["source"], href)
+                    for href, label in links
+                    if re.match(r"Table 5\s*:", label, re.I)
+                    and "forward sortation area" in label.lower()
+                    and urlsplit(href).path.lower().endswith("." + extension)
+                }
+                if len(matches) != 1:
+                    raise ValueError(f"Expected one national Table 5 {extension} for {year}")
+                item[extension] = matches.pop()
+        verified = ("portal_md5", "portal_pdf_updated", "portal_resource", "csv", "pdf")
+        unchanged = item.get("complete_mirror") and all(
+            item.get(k) and item[k] == previous.get(k) for k in verified
+        )
+        if unchanged:
+            rows = parse_records(portal.mirrored_csv(fetch, item["portal_resource"]))
+            if rows != previous["rows"]:
+                raise ValueError("Open Government mirror differs from the PDF-reviewed source revision")
+            record = {**previous, **item, "checked_via": "CRA Open Government data store"}
+        else:
+            raw, pdf = fetch(item["csv"]), fetch(item["pdf"])
+            verify_notes(pdf)
+            rows = parse_records(raw)
+            if item.get("portal_md5") and md5(raw, usedforsecurity=False).hexdigest() != item["portal_md5"]:
+                raise ValueError("CRA catalogue hash differs from its original CSV")
+            old_rows = datasets.get(year, datasets.get(year - 1, {})).get("rows", [])
+            if old_rows and len(rows) < len(old_rows) * 0.9:
+                raise ValueError("Large coverage loss in a retained edition; review the source")
+            record = {
+                **item,
+                "csv_sha256": sha256(raw).hexdigest(),
+                "pdf_sha256": sha256(pdf).hexdigest(),
+                "pdf_checked_at": now,
+                "checked_via": "CRA original CSV and PDF",
             }
-            if len(matches) != 1:
-                raise ValueError(f"Expected one national Table 5 {extension} for {year}")
-            item[extension] = matches.pop()
-        raw = fetch(item["csv"])
-        pdf = fetch(item["pdf"])
-        verify_notes(pdf)
-        rows = parse_records(raw)
-        old_rows = datasets.get(year, datasets.get(year - 1, {})).get("rows", [])
-        if old_rows and len(rows) < len(old_rows) * 0.9:
-            raise ValueError("Large coverage loss in a retained edition; review the source")
-        datasets[year] = {
-            **item,
-            "checked_at": now,
-            "csv_sha256": sha256(raw).hexdigest(),
-            "pdf_sha256": sha256(pdf).hexdigest(),
-            "rows": rows,
-        }
-        print(f'{item["benefit_year"]}: {len(rows)} published province/FSA rows')
+        datasets[year] = {**record, "rows": rows, "checked_at": now}
+        print(
+            f'{item["benefit_year"]}: {len(rows)} province/FSA rows checked via {record["checked_via"]}',
+            flush=True,
+        )
     snapshot = {
         "checked_at": now,
         "index": index,

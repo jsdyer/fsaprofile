@@ -78,6 +78,12 @@ function compare() {
     " · ",
     link("Table 5 PDF and confidentiality notes", edition.pdf),
   );
+  if (edition.portal) {
+    id("source-links").append(
+      " · ",
+      link("CRA Open Government dataset", edition.portal),
+    );
+  }
   const url = new URL(location.href);
   url.search = new URLSearchParams({
     first: a,
@@ -87,7 +93,7 @@ function compare() {
   });
   id("share").href = url.href;
   id("status").textContent =
-    `${number.format(new Set(edition.rows.map((row) => row[0])).size)} prefixes in this edition. CRA sources checked ${edition.checked_at.slice(0, 10)} UTC.`;
+    `${number.format(new Set(edition.rows.map((row) => row[0])).size)} prefixes in this edition. Table checked ${edition.checked_at.slice(0, 10)} UTC via ${edition.checked_via || "CRA"}. PDF notes read ${(edition.pdf_checked_at || edition.checked_at).slice(0, 10)} UTC.`;
   id("results").hidden = false;
 }
 async function start() {

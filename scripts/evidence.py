@@ -63,6 +63,8 @@ def write_data(stage, snapshot, tool, common):
         "latest_fsa_count": len({row[0] for row in latest["rows"]}),
         "latest_province_fsa_rows": len(latest["rows"]),
         "index": snapshot["index"],
+        "latest_checked_via": latest.get("checked_via"),
+        "latest_pdf_checked_at": latest.get("pdf_checked_at"),
     }
     (directory / "status.json").write_text(json.dumps(status, indent=2) + "\n")
     if tool["source"] == "https://github.com/jsdyer/" + tool["id"]:
