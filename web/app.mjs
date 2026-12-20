@@ -1,4 +1,4 @@
-import { prefix, records, display, difference, number } from "./model.mjs";
+import { prefix, records, display, difference, number, historySeries } from "./model.mjs";
 const id = (name) => document.getElementById(name);
 const params = new URLSearchParams(location.search);
 const text = (tag, content) =>
@@ -10,8 +10,13 @@ let data;
 function listPrefixes(edition) {
   const list = id("prefixes");
   if (list.dataset.year === String(edition.reference_tax_year)) return;
-  const options = [...new Set(edition.rows.map((row) => row[0]))].map((code) =>
-    option(code, code),
+  const provinces = new Map();
+  for (const [code, province] of edition.rows) {
+    if (!provinces.has(code)) provinces.set(code, []);
+    provinces.get(code).push(province);
+  }
+  const options = Array.from(provinces, ([code, regions]) =>
+    option(code, code + " · " + regions.join(" / ")),
   );
   list.replaceChildren(...options);
   list.dataset.year = edition.reference_tax_year;
@@ -39,6 +44,54 @@ function card(code, rows) {
     );
   return article;
 }
+function renderYears(codes, group, current) {
+  const measure = id("measure").value;
+  const money = measure === "thousands";
+  const { years, maximum } = historySeries(data.editions, codes, group, measure);
+  const unit = money ? "Total net payments in CAD" : "Recipient count";
+  const scale = maximum == null
+    ? "No values to plot for this selection"
+    : `Scale 0 to ${display(maximum, money)}`;
+  id("scale").textContent = `${data.groups[group]} · ${unit} · ${scale}`;
+  id("years").replaceChildren(...years.map(({ edition, entries }) => {
+    const block = text("section", "");
+    const title = text("div", "");
+    const year = edition.benefit_year;
+    const download = link("Table 5 CSV", edition.csv);
+    download.setAttribute("aria-label", `CRA Table 5 CSV for ${year}`);
+    title.append(text("strong", year), download);
+    title.className = "pair";
+    block.append(title);
+    if (edition === current) {
+      block.className = "selected";
+      block.setAttribute("aria-current", "true");
+    }
+    for (const { code, side, province, value } of entries) {
+      const row = text("button", "");
+      row.type = "button";
+      row.className = side ? "year-row second" : "year-row";
+      const label = text("span", code);
+      if (province) label.append(text("small", province));
+      const amount = province ? display(value, money) : "No published row";
+      row.setAttribute("aria-label",
+        `View ${year}, ${code} ${province || ""}, ${unit}, ${amount}`);
+      const track = text("span", "");
+      if (value != null && maximum > 0) {
+        const fill = text("span", "");
+        track.className = "track";
+        fill.style.width = `${value * 100 / maximum}%`;
+        track.append(fill);
+      }
+      row.append(label, track, text("strong", amount));
+      row.addEventListener("click", () => {
+        id("edition").value = edition.reference_tax_year;
+        submit(true);
+      });
+      block.append(row);
+    }
+    return block;
+  }));
+}
 function compare() {
   const a = prefix(id("first").value),
     b = prefix(id("second").value);
@@ -61,16 +114,27 @@ function compare() {
   id("period").textContent =
     `Benefit year ${edition.benefit_year} · Reference tax year ${edition.reference_tax_year} · ${data.groups[group]}`;
   id("cards").replaceChildren(card(a, left), card(b, right));
+  renderYears([a, b], group, edition);
   const gap = difference(left, right);
-  const explain = (value, monetary) => {
-    if (value == null) return "unavailable";
-    if (value === 0) return "no difference at published precision";
-    const direction = value > 0 ? "more" : monetary ? "less" : "fewer";
-    return `${display(Math.abs(value), monetary)} ${direction}`;
-  };
-  id("difference").textContent = gap
-    ? `${b} compared with ${a} · Recipients: ${explain(gap.recipients, false)}. Net payments: ${explain(gap.thousands, true)}.`
-    : "A difference requires one published provincial row for each prefix.";
+  const note = id("difference");
+  if (!gap) {
+    note.textContent = "A difference requires one published provincial row for each prefix.";
+  } else {
+    const { recipients, thousands } = gap;
+    let people = "The recipient difference is unavailable.";
+    let payments = "Net payments cannot be compared.";
+    if (recipients != null) {
+      people = recipients === 0
+        ? "Recipient counts match at published precision."
+        : `${b} had ${display(Math.abs(recipients))} ${recipients > 0 ? "more" : "fewer"} recipients than ${a}.`;
+    }
+    if (thousands != null) {
+      payments = thousands === 0
+        ? "Net payments match at published precision."
+        : `Net payments in ${b} were ${display(Math.abs(thousands), true)} ${thousands > 0 ? "higher" : "lower"} than in ${a}.`;
+    }
+    note.textContent = people + " " + payments;
+  }
   id("source-links").replaceChildren(
     link("CRA edition notes", edition.source),
     " · ",
@@ -96,6 +160,15 @@ function compare() {
     `${number.format(new Set(edition.rows.map((row) => row[0])).size)} prefixes in this edition. Table checked ${edition.checked_at.slice(0, 10)} UTC via ${edition.checked_via || "CRA"}. PDF notes read ${(edition.pdf_checked_at || edition.checked_at).slice(0, 10)} UTC.`;
   id("results").hidden = false;
 }
+function submit(openResult = false) {
+  compare();
+  if (id("results").hidden) return;
+  history.replaceState(null, "", id("share").href);
+  if (openResult) {
+    id("comparison-heading").focus({ preventScroll: true });
+    id("results").scrollIntoView({ block: "start" });
+  }
+}
 async function start() {
   const response = await fetch(new URL("./data/ccb.json", import.meta.url));
   if (!response.ok) throw new Error("Source file unavailable");
@@ -113,17 +186,33 @@ async function start() {
     id("edition").value = params.get("year");
   if (data.groups.some((_, i) => String(i) === params.get("group")))
     id("group").value = params.get("group");
-  id("submit").disabled = false;
-  const submit = () => {
-    compare();
-    if (!id("results").hidden) history.replaceState(null, "", id("share").href);
-  };
-  id("form").addEventListener("submit", (e) => {
-    e.preventDefault();
+  for (const button of ["submit", "swap", "example"]) id(button).disabled = false;
+  for (const field of [id("first"), id("second")]) {
+    field.addEventListener("focus", () => field.select());
+    field.addEventListener("input", () => {
+      id("results").hidden = true;
+      id("status").textContent = "Choose Compare to update the figures.";
+    });
+  }
+  id("swap").addEventListener("click", () => {
+    const first = id("first"), second = id("second");
+    [first.value, second.value] = [second.value, first.value];
     submit();
   });
-  id("edition").addEventListener("change", submit);
-  id("group").addEventListener("change", submit);
+  id("example").addEventListener("click", () => {
+    [id("first").value, id("second").value] = data.example;
+    id("edition").selectedIndex = 0;
+    id("group").selectedIndex = 0;
+    id("measure").selectedIndex = 0;
+    submit();
+  });
+  id("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submit(true);
+  });
+  id("edition").addEventListener("change", () => submit());
+  id("group").addEventListener("change", () => submit());
+  id("measure").addEventListener("change", compare);
   compare();
 }
 start().catch(() => {

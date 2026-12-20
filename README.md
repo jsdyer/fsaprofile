@@ -6,6 +6,10 @@
 Compare B2Y and V3A in the 2025–2026 benefit year. B2Y had 1,350 recipients, with $10.353 million issued across the group. Select the preceding benefit year or a dependent-child group to see how the comparison changes. A cell marked zero or suppressed stays unavailable in a difference.
 <!-- /coolcode:guide -->
 
+**Across benefit years** plots the selected recipient group for each retained CRA edition. Choose recipient counts or total net payments. The bars share a zero baseline and end at the largest published figure in that view. Every province has a separate row. Unreported and suppressed values have no bars. Select a row to open that edition in the comparison, or follow its Table 5 CSV link to check the source.
+
+Use the arrows between the prefixes to reverse the comparison. **Reset example** restores the configured pair, latest benefit year, all recipients and count view. The link saves the two prefixes, benefit year and recipient group. The chart always opens on counts.
+
 ## Reading the figures
 
 The [Canada Revenue Agency’s CCB edition index](https://www.canada.ca/en/revenue-agency/programs/about-canada-revenue-agency-cra/income-statistics-gst-hst-statistics/canada-child-benefit-statistics.html) links the national Table 5 CSV and companion PDF for each benefit year. The retained editions cover the 2024–2025 and 2025–2026 benefit years, based on the 2023 and 2024 tax years. The tool uses CRA’s row for each province and prefix. The earlier edition includes R8A and T9V in two provinces each. Both provincial figures are shown separately, and the tool omits the difference when either selected prefix has multiple provincial rows. A prefix absent from an edition has no published row.

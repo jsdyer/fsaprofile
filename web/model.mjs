@@ -33,3 +33,25 @@ export function difference(left, right) {
       : right[0][key] - left[0][key];
   return { recipients: gap("recipients"), thousands: gap("thousands") };
 }
+
+// Compare individual CRA rows across editions. A missing row has no bars.
+// A suppression in one column does not discard the other metric.
+export function historySeries(editions, codes, group, measure) {
+  const years = editions.map((edition) => ({
+    edition,
+    entries: codes.flatMap((code, side) => {
+      const rows = records(edition, code, group);
+      if (!rows.length) return [{ code, side, province: null, value: null }];
+      return rows.map((row) => ({
+        code,
+        side,
+        province: row.province,
+        value: row[measure],
+      }));
+    }),
+  }));
+  const values = years
+    .flatMap((year) => year.entries.map((entry) => entry.value))
+    .filter((v) => v != null);
+  return { years, maximum: values.length ? Math.max(...values) : null };
+}

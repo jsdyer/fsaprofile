@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prefix, records, difference, display } from "../web/model.mjs";
+import { prefix, records, difference, display, historySeries } from "../web/model.mjs";
 const edition = {
   rows: [
     ["R8A", "Manitoba", 500, 4084, 230, 1071],
@@ -39,4 +39,23 @@ test("money is converted from thousands, suppression and geography survive compa
     recipients: 0,
     thousands: 0,
   });
+});
+
+test("multiple editions use a common maximum without merging provinces or suppressed cells", () => {
+  const later = {
+    rows: [
+      ["R8A", "Manitoba", 520, 4509, 220, 1115],
+      ["V3A", "British Columbia", 5220, 37139, 2350, 10710],
+    ],
+  };
+  const codes = ["R8A", "V3A"];
+  const counts = historySeries([later, edition], codes, 0, "recipients");
+  assert.equal(counts.maximum, 5220);
+  assert.deepEqual(counts.years[1].entries.map((e) => e.value), [500, 30, 4960]);
+  const payments = historySeries([later, edition], codes, 1, "thousands");
+  assert.equal(payments.maximum, 10710);
+  assert.deepEqual(payments.years[1].entries.map((e) => e.value), [1071, null, 9851]);
+  const unavailable = historySeries([edition], ["A9Z", "B2E"], 0, "recipients");
+  assert.equal(unavailable.maximum, null);
+  assert.deepEqual(unavailable.years[0].entries.map((e) => e.province), [null, "Nova Scotia"]);
 });
